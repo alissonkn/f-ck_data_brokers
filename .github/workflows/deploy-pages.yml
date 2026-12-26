@@ -52,7 +52,7 @@ jobs:
         run: |
           test -f docs/data/brokers.json && test -f docs/data/more_brokers.json
       - name: Upload docs/ as the Pages artifact
-        uses: actions/upload-pages-artifact@5bbfe7689518b64982eb5c3e588d352051e545e7  # v3.0.2
+        uses: actions/upload-pages-artifact@v4
         with:
           path: docs/
 
@@ -65,4 +65,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@7de6606233772e6a8d8c2543de4d90727c3e9263  # v3.0.2
+        uses: actions/deploy-pages@v4
