@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>f-ck data brokers — client-side deletion & opt-out tool</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class>🛡️ <b>f-ck data brokers</b></div>
+  <span class="status" id="status">Loading&hellip;</span>
+</header>
+
+<main>
+  <nav class="tabs" id="tabs" hidden>
+    <a class="tab" id="tab-setup" href="#setup">Setup</a>
+    <a class="tab" id="tab-brokers" href="#brokers">Brokers</a>
+    <a class="tab" id="tab-letters" href="#letters">Letters</a>
+    <a class="tab" id="tab-send" href="#send">Send</a>
+    <a class="tab" id="tab-reply" href="#reply">Replies</a>
+    <a class="tab" id="tab-settings" href="#settings">Settings</a>
+  </nav>
+
+  <!-- SETUP -->
+  <section id="view-setup" class="view card" hidden>
+    <h2>1. Tell us who you are</h2>
+    <p>Only your name, email, and location are stored — in <b>your browser only</b> (localStorage). Nothing is sent to any server. We never ask for a street address, phone number, or ID.</p>
+    <form id="setup-form">
+      <div class="field"><label>Full legal name <input name="name" required></label></div>
+      <div class="field"><label>Primary email <input name="email" type="email" required></label></div>
+      <div class="field"><label>Other emails brokers may hold (comma-separated) <input name="email2" placeholder="old@example.com, work@example.com"></label></div>
+      <div class="field"><label>City <input name="city" placeholder="optional"></label></div>
+      <div class="field"><label>Region / state <input name="region" placeholder="optional"></label></div>
+      <div class="field"><label>Country <select name="country" required id="setup-country"></select></label></div>
+      <div class="field"><label><input type="checkbox" name="reply_only"> I use this email only for privacy requests (do not add it to broker records)</label></div>
+      <div class="field"><label>Your own catch-all domain (optional, e.g. optout.example.com) <input name="alias_domain" placeholder="optout.example.com"></label></div>
+      <div class="actions"><button type="submit" class="btn">Save &amp; continue</button></div>
+    </form>
+    <p class="hint">This tool covers 70+ jurisdictions. Pick the country/territory you live in; your letter quotes the law that applies there.</p>
+  </section>
+
+  <!-- BROKERS -->
+  <section id="view-brokers" class="view card" hidden>
+    <div class="view-header">
+      <h2>2. Brokers &mdash; choose who to write to</h2>
+      <div class="toolbar">
+        <input id="broker-search" placeholder="Search name, source&hellip;">
+        <select id="broker-type"><option value="">All types</option></select>
+        <select id="broker-place"><option value="">All locations</option></select>
+        <select id="broker-method"><option value="">All opt-out methods</option></select>
+        <label><input type="checkbox" id="broker-business"> Include work-contact sellers</label>
+        <label><input type="checkbox" id="broker-registered"> Registered brokers only</label>
+      </div>
+    </div>
+    <div id="broker-count" class="muted"></div>
+    <div class="broker-grid" id="broker-list">Loading broker registry&hellip;</div>
+    <div class="actions"><button class="btn" id="broker-next">Next: review letters &rarr;</button></div>
+  </section>
+
+  <!-- LETTERS -->
+  <section id="view-letters" class="view card" hidden>
+    <div class="view-header">
+      <h2>3. Your deletion / opt-out letters</h2>
+      <div class="toolbar">
+        <label><input type="checkbox" id="letter-platforms"> Include platforms (Google, Meta, etc.)</label>
+        <button class="btn" id="letter-regenerate">Regenerate all</button>
+      </div>
+    </div>
+    <div id="letter-count" class="muted"></div>
+    <div id="letter-list"></div>
+    <div class="actions"><button class="btn" id="letters-done">Letters look good &rarr;</button></div>
+  </section>
+
+  <!-- SEND -->
+  <section id="view-send" class="view card" hidden>
+    <div class="view-header">
+      <h2>4. Send or queue your requests</h2>
+    </div>
+    <div class="tabs2">
+      <button class="t2 active" data-ch="gmail">Gmail (OAuth 2.0)</button>
+      <button class="t2" data-ch="mailto">Manual email queue</button>
+      <button class="t2" data-ch="forms">Web forms</button>
+    </div>
+
+    <div id="ch-gmail" class="ch-panel">
+      <div class="card">
+        <h3>Gmail OAuth 2.0</h3>
+        <p>Paste your own Google Cloud <b>OAuth 2.0 Client ID</b> below. You authorize <code>gmail.send</code> and <code>gmail.readonly</code> directly in your browser — your token never leaves your machine.</p>
+        <div class="field"><label>Google Cloud OAuth Client ID <input id="gmail-client-id" type="text" placeholder="...apps.googleusercontent.com"></label></div>
+        <div class="actions"><button class="btn" id="gmail-setup">Save client ID &amp; set up OAuth</button></div>
+        <div id="gmail-oauth" class="hidden" style="margin-top:12px">
+          <button class="btn" id="gmail-auth">Sign in with Google &amp; authorize</button>
+          <div id="gmail-auth-status" class="muted"></div>
+        </div>
+        <div id="gmail-send" class="hidden" style="margin-top:12px">
+          <div class="field"><label>Send delay between emails (seconds) <input id="gmail-delay" type="number" value="3" min="0" max="60"></label></div>
+          <div class="actions"><button class="btn" id="gmail-send-queue">Send queued emails now</button></div>
+          <div id="gmail-progress" class="muted" style="margin-top:8px"></div>
+        </div>
+        <div id="gmail-inbox" class="hidden" style="margin-top:12px">
+          <h4>Scan Inbox / Spam for broker replies</h4>
+          <div class="actions"><button class="btn" id="gmail-scan">Scan now</button></div>
+          <div id="gmail-scan-result" class="muted" style="margin-top:8px"></div>
+        </div>
+        <div class="hint">Setup: create a project at console.cloud.google.com &rarr; OAuth consent screen &rarr; credentials &rarr; OAuth client ID (Web application) &rarr; add authorized redirect URI <code>https://<em>your-pages-url</em>/oauth2callback.html</code>.</div>
+      </div>
+    </div>
+
+    <div id="ch-mailto" class="ch-panel hidden">
+      <h3>Manual email queue</h3>
+      <p>Launch your mail client or copy each email&rsquo;s recipient, subject and body. Mark each as sent when you&rsquo;ve mailed it.</p>
+      <div id="mailto-list"></div>
+    </div>
+
+    <div id="ch-forms" class="ch-panel hidden">
+      <h3>Web forms &amp; CAPTCHA checklist</h3>
+      <p>For brokers with no email. Open the form, paste your details, and record the outcome.</p>
+      <div id="forms-list"></div>
+    </div>
+  </section>
+
+  <!-- REPLIES -->
+  <section id="view-reply" class="view card" hidden>
+    <div class="view-header">
+      <h2>5. Read a broker reply &mdash; classify &amp; answer</h2>
+    </div>
+    <div class="field"><label>Paste a broker reply (or type) <textarea id="reply-text" rows="8" placeholder="Paste the broker&rsquo;s email here&hellip;"></textarea></label></div>
+    <div class="field"><label>Reference (optional, auto-detected) <input id="reply-ref" placeholder="req-...."></label></div>
+    <div class="actions"><button class="btn" id="reply-classify">Classify &rarr;</button></div>
+    <div id="reply-result" class="hidden card" style="margin-top:12px">
+      <h3 id="reply-heading">Classification</h3>
+      <p id="reply-meaning"></p>
+      <div id="reply-actions"></div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" class="view card" hidden>
+    <div class="view-header">
+      <h2>Settings &amp; data</h2>
+    </div>
+    <div class="field"><label><input type="checkbox" id="set-avoid-apps"> Avoid platforms (app-*) entirely</label></div>
+    <div class="actions" style="margin-top:12px">
+      <button class="btn" id="btn-export">Export backup (JSON)</button>
+      <button class="btn" id="btn-import">Import backup (JSON)</button>
+      <input type="file" id="import-file" accept=".json" hidden>
+      <button class="btn danger" id="btn-wipe">Wipe all local data</button>
+    </div>
+    <div id="settings-info" class="muted" style="margin-top:12px"></div>
+  </section>
+</main>
+
+<footer class="muted" style="padding:16px;text-align:center;border-top:1px solid #e5e7eb;">
+  100% client-side. Data stays in <b>localStorage</b>. No trackers, no analytics, no backend. Letters match the <a href="https://github.com/gary23w/f-ck_data_brokers">f-ck_data_brokers</a> CLI tool.
+</footer>
+
+<!-- Gmail OAuth callback (runs in a popup / same window) -->
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

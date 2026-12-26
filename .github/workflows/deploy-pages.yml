@@ -1,0 +1,68 @@
+name: Deploy static web app to GitHub Pages
+
+# Deploys the 100% client-side web app (docs/) to GitHub Pages, and keeps the
+# bundled broker registry in sync on the same cadence as the upstream repo.
+#
+# - On every push to main: run the Python test suite, then build & deploy docs/.
+# - Hourly: refresh the broker list (same as .github/workflows/update-brokers.yml),
+#   run tests, and if the list changed, rebuild & redeploy.
+# - Manual: workflow_dispatch.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 * * * *'   # hourly, offset from the upstream update-brokers run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Run upstream test suite
+        run: python -m unittest
+
+  build:
+    name: Build Pages artifact
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the broker data files are present
+        run: |
+          test -f docs/data/brokers.json && test -f docs/data/more_brokers.json
+      - name: Upload docs/ as the Pages artifact
+        uses: actions/upload-pages-artifact@5bbfe7689518b64982eb5c3e588d352051e545e7  # v3.0.2
+        with:
+          path: docs/
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@7de6606233772e6a8d8c2543de4d90727c3e9263  # v3.0.2

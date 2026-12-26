@@ -1,0 +1,33 @@
+name: Web app tests
+
+# Runs the client-side unit tests (letter generation, localStorage state
+# serialization, reply classification) under Node on every push and pull request.
+# These tests exercise the same data and letter templates the Python CLI uses.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['docs/**', '.github/workflows/web-tests.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@1f69543b7890968b2ee2816c3601e2910927045c  # v4.1.0
+        with:
+          node-version: '20'
+      - name: Run client-side unit tests
+        run: node docs/test/app.test.js
