@@ -28,8 +28,8 @@ const profile = {
   reply_only: false,
 };
 const broker = {
-  id: 'ca-1024', name: 'Data Axle Inc.', email: 'privacyteam@data-axle.com',
-  website: 'https://www.data-axle.com', rights_url: 'https://www.data-axle.com',
+  id: 'ca-1024', name: 'Data Axle Inc.', email: 'privacy@example.com',
+  website: 'https://www.data-axle.example', rights_url: 'https://www.data-axle.example',
   source: 'california registry', category: 'marketing', optout_methods: ['email'], only: [],
   business: false,
 };
