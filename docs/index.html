@@ -53,8 +53,17 @@
       </div>
     </div>
     <div id="broker-count" class="muted"></div>
+    <div class="toolbar" id="broker-bulkbar">
+      <button type="button" class="btn" id="broker-select-all">Select all shown</button>
+      <button type="button" class="btn" id="broker-select-email">Select shown with email</button>
+      <button type="button" class="btn" id="broker-clear-selection">Clear selection</button>
+      <span class="muted" id="broker-selected-count"></span>
+    </div>
     <div class="broker-grid" id="broker-list">Loading broker registry&hellip;</div>
-    <div class="actions"><button class="btn" id="broker-next">Next: review letters &rarr;</button></div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="broker-next">Next: review letters &rarr;</button>
+      <span class="muted" id="broker-next-hint"></span>
+    </div>
   </section>
 
   <!-- LETTERS -->
@@ -84,37 +93,31 @@
 
     <div id="ch-gmail" class="ch-panel">
       <div class="card">
-        <h3>Gmail OAuth 2.0</h3>
-        <p>Paste your own Google Cloud <b>OAuth 2.0 Client ID</b> below. You authorize <code>gmail.send</code> and <code>gmail.readonly</code> directly in your browser — your token never leaves your machine.</p>
-        <div class="field"><label>Google Cloud OAuth Client ID <input id="gmail-client-id" type="text" placeholder="...apps.googleusercontent.com"></label></div>
-        <div class="actions"><button class="btn" id="gmail-setup">Save client ID &amp; set up OAuth</button></div>
-        <div id="gmail-oauth" class="hidden" style="margin-top:12px">
-          <button class="btn" id="gmail-auth">Sign in with Google &amp; authorize</button>
-          <div id="gmail-auth-status" class="muted"></div>
+        <h3>Connected mailbox (OAuth 2.0)</h3>
+        <p>Choose your email provider, paste your own OAuth <b>Client ID</b>, then sign in. Sign-in opens in a <b>new tab</b>; when you approve access there, the token is handed back to this tab automatically (no popup handle needed). Tokens and the Client ID stay in this browser's localStorage.</p>
+        <div class="field"><label>Email provider <select id="oauth-provider"></select></label></div>
+        <div class="field"><label id="oauth-client-label">OAuth Client ID <input id="oauth-client-id" type="text" autocomplete="off" placeholder="...apps.googleusercontent.com"></label></div>
+        <div class="actions">
+          <button type="button" class="btn" id="oauth-save">Save client ID</button>
+          <button type="button" class="btn primary" id="oauth-signin">Sign in in a new tab ↗</button>
+          <button type="button" class="btn danger" id="oauth-disconnect" hidden>Disconnect</button>
         </div>
-        <div id="gmail-send" class="hidden" style="margin-top:12px">
-          <div class="field"><label>Send delay between emails (seconds) <input id="gmail-delay" type="number" value="3" min="0" max="60"></label></div>
-          <div class="actions"><button class="btn" id="gmail-send-queue">Send queued emails now</button></div>
-          <div id="gmail-progress" class="muted" style="margin-top:8px"></div>
-        </div>
-        <div id="gmail-inbox" class="hidden" style="margin-top:12px">
-          <h4>Scan Inbox / Spam for broker replies</h4>
-          <div class="actions"><button class="btn" id="gmail-scan">Scan now</button></div>
-          <div id="gmail-scan-result" class="muted" style="margin-top:8px"></div>
-        </div>
-        <div class="hint">Setup: create a project at console.cloud.google.com &rarr; OAuth consent screen &rarr; credentials &rarr; OAuth client ID (Web application) &rarr; add authorized redirect URI <code>https://<em>your-pages-url</em>/oauth2callback.html</code>.</div>
+        <div id="oauth-status" class="muted" style="margin-top:8px"></div>
+        <div id="oauth-blocked" class="muted hidden" style="margin-top:8px">Your browser blocked the new tab. <a id="oauth-signin-link" target="_blank" rel="noopener noreferrer">Open the sign-in page manually</a>; it will still hand the token back here.</div>
+        <div class="hint" style="margin-top:8px">Authorized redirect URI to add in your provider's console: <code id="oauth-redirect-hint"></code> <button type="button" class="btn smallbtn" id="oauth-copy-redirect">Copy</button></div>
         <details style="margin-top:10px">
-          <summary><b>Step-by-step Google Cloud setup</b></summary>
-          <ol class="hint" style="margin-top:8px;line-height:1.7">
-            <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">console.cloud.google.com</a> and create (or pick) a project.</li>
-            <li>Under <b>APIs &amp; Services &rarr; Enabled APIs</b>, enable the <b>Gmail API</b>.</li>
-            <li>Under <b>OAuth consent screen</b>, choose External, add your own Google account as a test user, and add scopes <code>gmail.send</code> and <code>gmail.readonly</code>.</li>
-            <li>Under <b>Credentials &rarr; Create credentials &rarr; OAuth client ID</b>, choose <b>Web application</b>.</li>
-            <li>Add an <b>Authorized redirect URI</b> equal to this page's address with <code>oauth2callback.html</code> in place of <code>index.html</code>: <code id="gmail-redirect-hint"></code> <button type="button" class="btn smallbtn" id="gmail-copy-redirect">Copy</button></li>
-            <li>Copy the <b>Client ID</b> (ends in <code>.apps.googleusercontent.com</code>), paste it above, and click <b>Save client ID</b>.</li>
-            <li>Click <b>Sign in with Google &amp; authorize</b>. The token stays in this browser's localStorage; <b>Wipe all local data</b> removes it.</li>
-          </ol>
+          <summary><b>Step-by-step setup</b></summary>
+          <ol id="oauth-steps" class="hint" style="margin-top:8px;line-height:1.7"></ol>
         </details>
+      </div>
+      <div id="oauth-tools" class="card hidden">
+        <h3>Send &amp; scan with your mailbox</h3>
+        <div class="field"><label>Send delay between emails (seconds) <input id="send-delay" type="number" value="3" min="0" max="60"></label></div>
+        <div class="actions"><button type="button" class="btn" id="oauth-send-queue">Send queued emails now</button></div>
+        <div id="oauth-send-progress" class="muted" style="margin-top:8px"></div>
+        <h4 style="margin-top:16px">Scan Inbox / Spam for broker replies</h4>
+        <div class="actions"><button type="button" class="btn" id="oauth-scan">Scan now</button></div>
+        <div id="oauth-scan-result" class="muted" style="margin-top:8px"></div>
       </div>
     </div>
 

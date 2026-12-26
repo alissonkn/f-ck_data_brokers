@@ -1,7 +1,9 @@
-// Broker data: loads the repository's brokers.json + more_brokers.json and
-// normalizes both into one broker list keyed by id. Mirrors the Python
-// registry/read_more + kinds.name_key so the web app shows the same companies
-// and types as the CLI tool.
+// Broker data: loads the repository's brokers.json (the merged, canonical list
+// built by the upstream update-list job — it already includes the reported
+// more-* companies) and fills in any more_brokers.json entry not yet in it.
+// Mirrors kinds.name_key so ids match the Python tool.
+
+import { US_PLACES } from '../data/laws.js';
 
 export const BROKERS_URL = 'data/brokers.json';
 export const MORE_URL = 'data/more_brokers.json';
@@ -68,43 +70,10 @@ function normalizeBroker(id, entry, type, listedOnly) {
   };
 }
 
-// Legal-form hints a name carries, used to tell whether two entries are one company.
-const LEGAL_FORMS = ['inc', 'incorporated', 'llc', 'corp', 'corporation', 'co', 'company', 'lp', 'llp', 'ltd', 'limited', 'plc', 'gmbh', 'bv'];
-const SHARED_DOMAINS = new Set(['gmail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'onetrust.com']);
-
-function domainsOf(entry) {
-  const out = new Set();
-  for (const value of [entry.email, entry.website, entry.rights_url]) {
-    for (const part of String(value || '').toLowerCase().split(/[;,\s]+/)) {
-      if (!part) continue;
-      const host = part.includes('@') ? part.split('@')[1] : part.replace(/^[a-z]+:\/\//, '').split('/')[0];
-      const labels = host.split('.').filter(Boolean);
-      let size = 2;
-      if (labels.length >= 3 && labels[labels.length - 1].length === 2 && ['co', 'com', 'org', 'net', 'ac', 'gov'].includes(labels[labels.length - 2])) size = 3;
-      if (labels.length >= size) out.add(labels.slice(-size).join('.'));
-      if (out.size) break;
-    }
-  }
-  return out;
-}
-
-function sameCompany(a, b) {
-  const words = (name) => new Set(LEGAL_FORMS.filter(w => new RegExp('\\b' + w + '\\b').test(String(name).toLowerCase())));
-  const fa = words(a.name), fb = words(b.name);
-  const faCountry = { inc: 'us', incorporated: 'us', llc: 'us', corp: 'us', corporation: 'us', co: 'us', company: 'us', lp: 'us', llp: 'us', ltd: 'uk', limited: 'uk', plc: 'uk', gmbh: 'de', bv: 'nl' };
-  const groupsA = new Set([...fa].map(w => faCountry[w]));
-  const groupsB = new Set([...fb].map(w => faCountry[w]));
-  if (!fa.size || !fb.size) return true;
-  const sharedForm = [...groupsA].some(g => groupsB.has(g));
-  const da = domainsOf(a), db = domainsOf(b);
-  const sharedDomain = [...da].some(d => db.has(d) && !SHARED_DOMAINS.has(d));
-  return sharedForm || sharedDomain;
-}
-
-// Merge one broker into the map; a duplicate registration of the same company is skipped.
+// Merge one broker into the map; a company listed twice keeps the first record
+// (brokers.json is canonical, so raw more_brokers.json entries never overwrite it).
 function mergeOne(map, id, entry, type, listedOnly) {
-  const existing = map[id];
-  if (existing && sameCompany(existing, entry)) return;
+  if (map[id]) return;
   map[id] = normalizeBroker(id, entry, type, listedOnly);
 }
 
@@ -141,6 +110,31 @@ export async function loadBrokers(options = {}) {
   return Object.values(map).sort((a, b) => rank(a.id) - rank(b.id) || a.source.localeCompare(b.source) || a.name.localeCompare(b.name));
 }
 
+// A derived "Europe" group for the location filter: EU/EEA-wide brokers plus
+// the other European places the registry uses.
+export const PLACE_GROUPS = {
+  europe: ['eu', 'uk', 'switzerland', 'spain', 'austria'],
+};
+const US_SET = new Set(US_PLACES);
+// EU member places whose residents are also covered by EU-wide ("eu") brokers.
+const EU_MEMBERS = new Set(['spain', 'austria']);
+
+// Strict location scoping for the Brokers view:
+// - Europe: only brokers whose `only` list names a European place.
+// - UK, Switzerland, Canada, Brazil, ...: only brokers whose `only` list names
+//   that place (EU-member places also accept EU-wide brokers).
+// - US state: brokers with no location restriction (US registries and global
+//   companies) plus brokers that explicitly list that state.
+// "All locations" (no place) shows every broker.
+export function matchesPlace(broker, place) {
+  if (!place) return true;
+  const only = broker.only || [];
+  if (place === 'europe') return only.some(p => PLACE_GROUPS.europe.includes(p));
+  if (US_SET.has(place)) return only.length === 0 || only.includes(place);
+  if (EU_MEMBERS.has(place)) return only.includes(place) || only.includes('eu');
+  return only.includes(place);
+}
+
 // Filter a broker list by the UI controls.
 export function filterBrokers(brokers, { query = '', type = '', place = '', method = '', includeBusiness = false, onlyRegistered = false, skipIds = [] } = {}) {
   const skip = new Set(skipIds || []);
@@ -149,10 +143,7 @@ export function filterBrokers(brokers, { query = '', type = '', place = '', meth
     if (skip.has(b.id)) return false;
     if (q && !b.name.toLowerCase().includes(q) && !b.id.toLowerCase().includes(q) && !b.source.toLowerCase().includes(q)) return false;
     if (type && b.category !== type) return false;
-    if (place) {
-      const only = b.only || [];
-      if (only.length && !only.includes(place)) return false;
-    }
+    if (place && !matchesPlace(b, place)) return false;
     if (method && !b.optout_methods.includes(method)) return false;
     if (!includeBusiness && b.business) return false;
     if (onlyRegistered && !/^(ca|or|tx)-/.test(b.id)) return false;

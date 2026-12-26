@@ -1,22 +1,49 @@
 <!DOCTYPE html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>f-ck data brokers — Gmail OAuth callback</title>
-<style>body{font:16px system-ui,sans-serif;color:#111827;padding:24px}#ok{color:#059669}#err{color:#dc2626}</style>
-<p id="msg">Completing Gmail authorization&hellip;</p>
+<title>f-ck data brokers — sign-in complete</title>
+<style>body{font:16px system-ui,sans-serif;color:#111827;padding:24px;max-width:640px}#ok{color:#059669}#err{color:#dc2626}.hint{color:#6b7280;font-size:14px}</style>
+<p id="msg">Completing sign-in&hellip;</p>
+<p class="hint" id="hint"></p>
 <script>
 (function () {
+  // Handles the OAuth 2.0 implicit-flow redirect for any provider (Google,
+  // Microsoft, ...). The token is kept in this origin's localStorage and
+  // announced to the app tab (storage event + BroadcastChannel). It is removed
+  // from the address bar immediately.
   var msg = document.getElementById('msg');
-  var params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
-  var token = params.get('access_token');
+  var hint = document.getElementById('hint');
+  var params = new URLSearchParams((location.hash || '').slice(1) || (location.search || '').slice(1));
   var error = params.get('error');
-  if (error) { msg.textContent = 'Authorization failed: ' + error; msg.id = 'err'; return; }
+  var errorDesc = params.get('error_description') || '';
+  var provider = params.get('state') || 'google';
+  var providers = ['google', 'microsoft'];
+  if (error) {
+    msg.textContent = 'Sign-in failed: ' + error + (errorDesc ? ' — ' + errorDesc : '');
+    msg.id = 'err';
+    return;
+  }
+  var token = params.get('access_token');
   if (!token) { msg.textContent = 'No token received.'; msg.id = 'err'; return; }
-  try { localStorage.setItem('fdb_gmail_token', token); } catch (e) {}
-  try { if (window.opener && window.opener.handleGmailCallback) window.opener.handleGmailCallback(token); } catch (e) {}
-  // Remove the token from the visible URL/history.
+  if (providers.indexOf(provider) === -1) provider = 'google';
+  var seconds = parseInt(params.get('expires_in') || '3600', 10);
+  if (!(seconds > 0)) seconds = 3600;
+  var record = { provider: provider, accessToken: token, obtainedAt: Date.now(), expiresAt: Date.now() + seconds * 1000 };
+  try { localStorage.setItem('fdb_auth_' + provider, JSON.stringify(record)); } catch (e) {}
   if (history.replaceState) history.replaceState(null, '', location.pathname);
-  msg.textContent = 'Authorized. You can close this window.';
+  var label = provider === 'microsoft' ? 'Microsoft' : 'Google';
+  msg.textContent = 'Connected to ' + label + '. You can close this tab and return to the app.';
   msg.id = 'ok';
-  setTimeout(function () { window.close(); }, 1500);
+  hint.textContent = 'This tab hands the token to the app tab automatically.';
+  try {
+    if (window.opener && window.opener.handleOAuthCallback) window.opener.handleOAuthCallback(provider);
+  } catch (e) {}
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      var ch = new BroadcastChannel('fdb-auth');
+      ch.postMessage({ type: 'auth', provider: provider, accessToken: token, expiresIn: seconds });
+      setTimeout(function () { ch.close(); }, 500);
+    }
+  } catch (e) {}
+  setTimeout(function () { try { window.close(); } catch (e) {} }, 1200);
 })();
 </script></html>

@@ -26,7 +26,9 @@ const { firstLetter, reminderLetter, answerLetter, partialLetter, searchAgainLet
 const { loadState, saveState, setProfile, wipeState, exportBackup, importBackup,
   newRef, getRequest, addRequest, updateRequest, setRequestState, allRequests, unsentMail, isSetup } = await import('../js/state.js');
 const { classify, MEANING } = await import('../js/classify.js');
-const { loadBrokers, filterBrokers, nameKey, webAddress, formUrl, BROKER_TYPES, OPTOUT_METHODS } = await import('../js/brokers.js');
+const { loadBrokers, filterBrokers, nameKey, webAddress, formUrl, matchesPlace, PLACE_GROUPS,
+  BROKER_TYPES, OPTOUT_METHODS } = await import('../js/brokers.js');
+const oauth = await import('../js/oauth.js');
 
 const P = golden.profiles;
 const B = golden.brokers;
@@ -208,12 +210,44 @@ test('brokers: filtering by type, location, method, business, registry, search, 
   assert.ok(q.some(b => b.id === 'ca-1024'));
   const skip = filterBrokers(all, { skipIds: ['ca-1024'] });
   assert.ok(!skip.some(b => b.id === 'ca-1024'));
-  // place filter: a broker with `only: ['uk']` is excluded for California, included for uk
+
+  // Canonical brokers.json records are not overwritten by raw more_brokers.json entries:
+  // the raw list has a mixed-case address where the canonical list lowercases it.
+  const byId = new Map(all.map(b => [b.id, b]));
+  const rawMore = JSON.parse(readFileSync(new URL('../data/more_brokers.json', import.meta.url), 'utf8')).brokers;
+  const rawMixedCase = rawMore.find(e => e.email && /[A-Z]/.test(e.email));
+  assert.ok(rawMixedCase, 'raw more_brokers.json has an entry with uppercase letters in its email');
+  const loadedMixedCase = all.find(b => b.name === rawMixedCase.name);
+  assert.equal(loadedMixedCase.email, rawMixedCase.email.toLowerCase(), 'canonical brokers.json record wins over the raw more_brokers.json entry');
+  assert.ok(byId.has('more-cotality-australia-rp-data-pty-formerly-corelogic'));
+
+  // Location filter is strict: Europe shows ONLY European-tagged brokers.
+  const none = filterBrokers(all, { place: '' });
+  assert.equal(none.length, all.filter(b => !b.business).length, 'no place filter shows everyone (except business sellers by default)');
   const ca = filterBrokers(all, { place: 'california' });
-  const uk = filterBrokers(all, { place: 'uk' });
-  assert.ok(ca.length > 100 && uk.length > 0);
+  assert.ok(ca.length > 500, 'US state includes US/global brokers');
   assert.ok(ca.every(b => !b.only || b.only.includes('california')));
-  assert.ok(uk.every(b => !b.only || b.only.includes('uk')));
+  const eu = filterBrokers(all, { place: 'eu' });
+  assert.ok(eu.length >= 80 && eu.length < 160, 'EU count looks right: ' + eu.length);
+  assert.ok(eu.every(b => b.only && b.only.includes('eu')), 'only brokers tagged eu');
+  assert.ok(eu.every(b => !/^(ca|or|tx|app)-/.test(b.id)), 'no US-registry or platform brokers in the EU list');
+  const uk = filterBrokers(all, { place: 'uk' });
+  assert.ok(uk.length > 20);
+  assert.ok(uk.every(b => b.only && b.only.includes('uk')), 'UK list only has UK-tagged brokers');
+  const europe = filterBrokers(all, { place: 'europe' });
+  assert.ok(europe.length > eu.length && europe.length > uk.length, 'Europe group is wider than EU alone');
+  assert.ok(europe.every(b => b.only && b.only.some(p => PLACE_GROUPS.europe.includes(p))));
+  for (const place of ['brazil', 'australia', 'india', 'canada_other', 'quebec']) {
+    const list = filterBrokers(all, { place });
+    assert.ok(list.length > 0 && list.every(b => b.only && b.only.includes(place)), place + ' list strict');
+  }
+  assert.equal(matchesPlace({ only: ['eu'] }, 'europe'), true);
+  assert.equal(matchesPlace({ only: ['eu'] }, 'uk'), false);
+  assert.equal(matchesPlace({ only: ['uk'] }, 'eu'), false);
+  assert.equal(matchesPlace({ only: ['eu', 'uk'] }, 'uk'), true);
+  assert.equal(matchesPlace({ only: undefined }, 'eu'), false, 'unrestricted brokers are not European');
+  assert.equal(matchesPlace({ only: undefined }, 'california'), true, 'unrestricted brokers are available in US states');
+  assert.equal(matchesPlace({ only: ['uk'] }, 'california'), false);
 });
 
 test('brokers: helpers mirror the Python tool', () => {
@@ -229,4 +263,116 @@ test('brokers: helpers mirror the Python tool', () => {
 
 test('ID_WALL text is exported', () => {
   assert.match(ID_WALL, /government identity document/);
+});
+
+// ---------- OAuth 2.0 (new-tab flow, Google + Microsoft) ----------
+test('oauth: provider configs and authorization URLs', () => {
+  assert.deepEqual(Object.keys(oauth.PROVIDERS), ['google', 'microsoft']);
+  const redirect = 'https://user.github.io/f-ck_data_brokers/oauth2callback.html';
+  const g = new URL(oauth.buildAuthUrl('google', 'cid.apps.googleusercontent.com', redirect));
+  assert.equal(g.origin + g.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(g.searchParams.get('client_id'), 'cid.apps.googleusercontent.com');
+  assert.equal(g.searchParams.get('redirect_uri'), redirect);
+  assert.equal(g.searchParams.get('response_type'), 'token');
+  assert.equal(g.searchParams.get('state'), 'google');
+  assert.ok(g.searchParams.get('scope').includes('gmail.send'));
+  assert.ok(g.searchParams.get('scope').includes('gmail.readonly'));
+
+  const m = new URL(oauth.buildAuthUrl('microsoft', 'ms-client-id', redirect));
+  assert.equal(m.origin + m.pathname, 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize');
+  assert.equal(m.searchParams.get('response_type'), 'token');
+  assert.equal(m.searchParams.get('response_mode'), 'fragment');
+  assert.equal(m.searchParams.get('state'), 'microsoft');
+  assert.ok(m.searchParams.get('scope').includes('Mail.Send'));
+  assert.ok(m.searchParams.get('scope').includes('Mail.Read'));
+
+  assert.throws(() => oauth.buildAuthUrl('nope', 'x', redirect), /Unknown provider/);
+  assert.throws(() => oauth.buildAuthUrl('google', '', redirect), /Missing Client ID/);
+
+  // Redirect URI is relative to the current Pages path (works for project sites).
+  assert.equal(oauth.authRedirectUrl('https://user.github.io/f-ck_data_brokers/'), redirect);
+  assert.equal(oauth.authRedirectUrl('https://user.github.io/f-ck_data_brokers/index.html?x=1#y'), redirect);
+});
+
+test('oauth: token storage, expiry and disconnect', () => {
+  localStorage.clear();
+  assert.equal(oauth.getAuth('google'), null);
+  assert.equal(oauth.activeToken('google'), null);
+  const saved = oauth.saveAuth('google', 'tok-1', 3600);
+  assert.ok(saved.expiresAt > Date.now());
+  assert.equal(oauth.getAuth('google').accessToken, 'tok-1');
+  assert.equal(oauth.getAuth('google').expired, false);
+  assert.equal(oauth.activeToken('google').accessToken, 'tok-1');
+  assert.ok(localStorage.getItem('fdb_auth_google'));
+
+  // expired session is reported as expired and not usable
+  const old = Date.parse('2020-01-01T00:00:00Z');
+  localStorage.setItem('fdb_auth_google', JSON.stringify({ provider: 'google', accessToken: 'tok-old', obtainedAt: old, expiresAt: old + 1000 }));
+  assert.equal(oauth.activeToken('google'), null);
+  assert.equal(oauth.getAuth('google').expired, true);
+
+  oauth.clearAuth('google');
+  assert.equal(oauth.getAuth('google'), null);
+  assert.throws(() => oauth.saveAuth('nope', 't', 10), /Unknown provider/);
+  localStorage.clear();
+});
+
+test('oauth: sendEmail for Google (base64url raw) and Microsoft (Graph sendMail)', async () => {
+  const calls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url: String(url), opts, body: opts && opts.body ? JSON.parse(opts.body) : null });
+    return { ok: true, status: 200, json: async () => ({ id: 'msg-1' }) };
+  };
+  try {
+    await oauth.sendEmail('google', 'gtok', { to: 'privacy@example.com', subject: 'California request – deletion', body: 'Hello – “quoted” 中文' });
+    assert.match(calls[0].url, /gmail\.googleapis\.com\/gmail\/v1\/users\/me\/messages\/send/);
+    assert.equal(calls[0].opts.headers.Authorization, 'Bearer gtok');
+    const raw = Buffer.from(calls[0].body.raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+    assert.ok(raw.startsWith('To: privacy@example.com\r\n'), 'To header');
+    assert.ok(raw.includes('Subject: =?UTF-8?B?'), 'non-ASCII subject is RFC 2047 encoded');
+    assert.ok(raw.endsWith('Hello – “quoted” 中文'), 'UTF-8 body survives the base64url round trip');
+
+    await oauth.sendEmail('microsoft', 'mtok', { to: 'privacy@example.com', subject: 'Request', body: 'Body text' });
+    assert.match(calls[1].url, /graph\.microsoft\.com\/v1\.0\/me\/sendMail/);
+    assert.equal(calls[1].opts.headers.Authorization, 'Bearer mtok');
+    assert.equal(calls[1].body.message.toRecipients[0].emailAddress.address, 'privacy@example.com');
+    assert.equal(calls[1].body.message.subject, 'Request');
+    assert.equal(calls[1].body.message.body.content, 'Body text');
+    assert.equal(calls[1].body.message.body.contentType, 'Text');
+
+    await assert.rejects(() => oauth.sendEmail('google', 't', { to: '', subject: 's', body: 'b' }), /No recipient/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('oauth: scanReplies and getReplyText for Google and Microsoft', async () => {
+  const origFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.includes('gmail.googleapis.com/gmail/v1/users/me/messages?')) return { ok: true, status: 200, json: async () => ({ messages: [{ id: 'g1' }] }) };
+    if (u.includes('/messages/g1?format=metadata')) return { ok: true, status: 200, json: async () => ({ payload: { headers: [{ name: 'From', value: 'privacy@example.com' }, { name: 'Subject', value: 'Re: request' }, { name: 'Date', value: 'today' }] } }) };
+    if (u.includes('/messages/g1?format=full')) return { ok: true, status: 200, json: async () => ({ payload: { mimeType: 'multipart/alternative', parts: [{ mimeType: 'text/plain', body: { data: Buffer.from('We hold no matching records.', 'utf8').toString('base64url') } }] } }) };
+    if (u.includes('graph.microsoft.com/v1.0/me/messages?')) return { ok: true, status: 200, json: async () => ({ value: [{ id: 'm1', subject: 'Re: request', from: { emailAddress: { address: 'dpo@example.com' } }, receivedDateTime: '2026-06-15T10:00:00Z' }] }) };
+    if (u.includes('graph.microsoft.com/v1.0/me/messages/m1')) return { ok: true, status: 200, json: async () => ({ subject: 'Re: request', body: { contentType: 'html', content: '<p>Your data has been <b>deleted</b>.</p>' } }) };
+    throw new Error('unexpected ' + u);
+  };
+  try {
+    const g = await oauth.scanReplies('google', 'tok');
+    assert.deepEqual(g, [{ id: 'g1', from: 'privacy@example.com', subject: 'Re: request', date: 'today' }]);
+    assert.equal(await oauth.getReplyText('google', 'tok', 'g1'), 'We hold no matching records.');
+
+    const m = await oauth.scanReplies('microsoft', 'tok');
+    assert.equal(m.length, 1);
+    assert.equal(m[0].from, 'dpo@example.com');
+    assert.equal(m[0].id, 'm1');
+    assert.ok(calls.some(u => u.includes('$search=')), 'Graph search query sent');
+    assert.equal(await oauth.getReplyText('microsoft', 'tok', 'm1'), 'Your data has been deleted.');
+    await assert.rejects(() => oauth.scanReplies('nope', 'tok'), /not supported/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

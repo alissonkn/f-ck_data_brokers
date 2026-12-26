@@ -13,8 +13,7 @@ const EMPTY = () => ({
   selection: [],
   mail: [],
   avoid_apps: false,
-  gmailClientId: '',
-  gmailToken: null,
+  oauthProvider: 'google',
   createdAt: new Date().toISOString(),
 });
 
