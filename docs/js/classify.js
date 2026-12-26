@@ -4,7 +4,7 @@
 
 const SUPPRESSION = /\b(?:suppressed|opted[- ]out|do.not.sell|do.not.share)\b/i;
 const DONE = /\b(?:deleted|removed|erased|successfully processed|honou?red|actioned)\b/i;
-const NOTHING = /\b(?:no (?:matching )?(?:records?|data|information|personal data)|do not (?:hold|have|store)|unable to (?:locate|find))\b/i;
+const NOTHING = /\b(?:no (?:matching )?(?:records?|data|information|personal data)|do not (?:hold|have|store)|(?:unable|could not|failed) to (?:locate|find)|could not (?:locate|find)|did not (?:locate|find))\b/i;
 const WANTS_ID = /\b(?:government[- ]?issued|photo id|driver.?s license|passport|identity document|proof of identity|copy of (?:your )?id|government id)\b/i;
 const USE_FORM = /\b(?:web form|online form|privacy form|privacy portal|use our form|privacy request form)\b/i;
 const WANTS_DETAILS = /\b(?:need|require|provide|send).{0,40}(?:additional|more|further).{0,40}(?:information|details|identifiers)|postal address|date of birth|full name\b/i;

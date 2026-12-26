@@ -15,42 +15,21 @@ export function nameKey(name) {
   return text.trim().replace(/\s+/g, '-');
 }
 
-// Legal-form hints a name carries, used to decide whether two entries are one company.
-const LEGAL_FORMS = {
-  inc: 'us', incorporated: 'us', llc: 'us', corp: 'us', corporation: 'us', co: 'us', company: 'us',
-  lp: 'us', llp: 'us', ltd: 'uk', limited: 'uk', plc: 'uk', gmbh: 'de', bv: 'nl',
-};
-const SHARED_DOMAINS = new Set(['gmail.com','outlook.com','hotmail.com','yahoo.com','onetrust.com']);
-
-function domainsOf(entry) {
-  const out = new Set();
-  for (const value of [entry.email, entry.website, entry.rights_url]) {
-    for (const part of String(value || '').split(/[;,\s]+/)) {
-      if (!part) continue;
-      let host = part.includes('@') ? part.split('@')[1] : part.replace(/^[a-z]+:\/\//, '').split('/')[0];
-      const labels = host.split('.').filter(Boolean);
-      let size = 2;
-      if (labels.length >= 3 && labels[labels.length-1].length === 2 && ['co','com','org','net','ac','gov'].includes(labels[labels.length-2])) size = 3;
-      if (labels.length >= size) out.add(labels.slice(-size).join('.'));
-    }
+// Port of addresses.web_address: a plain web address, or nothing.
+export function webAddress(value) {
+  let url = String(value || '').trim().replace(/[;,.]$/, '');
+  if (url && !/^https?:\/\//i.test(url) && /^[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}(?:[/?#][^\s"<>]*)?$/.test(url)) {
+    url = 'https://' + url;
   }
-  return out;
+  if (!/^https?:\/\/[^\s"<>]+$/i.test(url)) return '';
+  return url.replace(/^https?:\/\//i, scheme => scheme.toLowerCase());
 }
 
-function sameCompany(a, b) {
-  const fa = new Set(Object.keys(LEGAL_FORMS).filter(w => a.name.toLowerCase().includes(w)));
-  const fb = new Set(Object.keys(LEGAL_FORMS).filter(w => b.name.toLowerCase().includes(w)));
-  const da = domainsOf(a), db = domainsOf(b);
-  if (fa.size === 0 || fb.size === 0) return true;
-  const shared = [...fa].some(x => fb.has(x));
-  const domShared = [...da].some(x => db.has(x));
-  return shared || domShared;
-}
-
-function isWeb(value) {
-  if (!value) return false;
-  const s = String(value);
-  return s.startsWith('http://') || s.startsWith('https://');
+// Where the broker takes privacy requests (port of addresses.form_url): its
+// registered privacy page, or failing that its website. Always https.
+export function formUrl(broker) {
+  const raw = webAddress(broker.rights_url) || webAddress(broker.website);
+  return raw.replace(/^http:\/\//i, 'https://');
 }
 
 function cleanEmail(value) {
@@ -62,100 +41,121 @@ function cleanEmail(value) {
 function optoutMethods(broker) {
   const ways = [];
   if (cleanEmail(broker.email)) ways.push('email');
-  if (isWeb(broker.rights_url) || isWeb(broker.website)) ways.push('form');
+  if (formUrl(broker)) ways.push('form');
   return ways.length ? ways : ['form'];
 }
 
 function normalizeBroker(id, entry, type, listedOnly) {
   const only = entry.only ? [...entry.only] : (listedOnly ? [...listedOnly] : undefined);
+  const website = webAddress(entry.website);
+  // Like the Python registry reader: a registered rights page that is not a
+  // web address falls back to the company's website.
+  const rightsUrl = webAddress(entry.rights_url) || website;
   return {
     id, name: entry.name || '',
     email: cleanEmail(entry.email),
-    website: entry.website || '',
-    rights_url: entry.rights_url || '',
+    website,
+    rights_url: rightsUrl,
     source: entry.source || '',
     category: type || 'unsorted',
-    optout_methods: optoutMethods(entry),
+    optout_methods: optoutMethods({ email: entry.email, rights_url: rightsUrl, website }),
     only,
     business: entry.business === true,
-    delete_url: entry.delete_url || '',
-    export_url: entry.export_url || '',
+    delete_url: webAddress(entry.delete_url),
+    export_url: webAddress(entry.export_url),
     request_subject: entry.request_subject || '',
     checked: entry.checked || '',
   };
 }
 
-// Merge one broker into the map; a company listed twice keeps the first source.
-function mergeOne(map, id, entry, type, listedOnly) {
-  const key = id;
-  if (map[key]) {
-    // duplicate registration: keep first, note alias if domains/names say same company
-    const existing = map[key];
-    if (sameCompany(existing, entry)) return;
+// Legal-form hints a name carries, used to tell whether two entries are one company.
+const LEGAL_FORMS = ['inc', 'incorporated', 'llc', 'corp', 'corporation', 'co', 'company', 'lp', 'llp', 'ltd', 'limited', 'plc', 'gmbh', 'bv'];
+const SHARED_DOMAINS = new Set(['gmail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'onetrust.com']);
+
+function domainsOf(entry) {
+  const out = new Set();
+  for (const value of [entry.email, entry.website, entry.rights_url]) {
+    for (const part of String(value || '').toLowerCase().split(/[;,\s]+/)) {
+      if (!part) continue;
+      const host = part.includes('@') ? part.split('@')[1] : part.replace(/^[a-z]+:\/\//, '').split('/')[0];
+      const labels = host.split('.').filter(Boolean);
+      let size = 2;
+      if (labels.length >= 3 && labels[labels.length - 1].length === 2 && ['co', 'com', 'org', 'net', 'ac', 'gov'].includes(labels[labels.length - 2])) size = 3;
+      if (labels.length >= size) out.add(labels.slice(-size).join('.'));
+      if (out.size) break;
+    }
   }
+  return out;
+}
+
+function sameCompany(a, b) {
+  const words = (name) => new Set(LEGAL_FORMS.filter(w => new RegExp('\\b' + w + '\\b').test(String(name).toLowerCase())));
+  const fa = words(a.name), fb = words(b.name);
+  const faCountry = { inc: 'us', incorporated: 'us', llc: 'us', corp: 'us', corporation: 'us', co: 'us', company: 'us', lp: 'us', llp: 'us', ltd: 'uk', limited: 'uk', plc: 'uk', gmbh: 'de', bv: 'nl' };
+  const groupsA = new Set([...fa].map(w => faCountry[w]));
+  const groupsB = new Set([...fb].map(w => faCountry[w]));
+  if (!fa.size || !fb.size) return true;
+  const sharedForm = [...groupsA].some(g => groupsB.has(g));
+  const da = domainsOf(a), db = domainsOf(b);
+  const sharedDomain = [...da].some(d => db.has(d) && !SHARED_DOMAINS.has(d));
+  return sharedForm || sharedDomain;
+}
+
+// Merge one broker into the map; a duplicate registration of the same company is skipped.
+function mergeOne(map, id, entry, type, listedOnly) {
+  const existing = map[id];
+  if (existing && sameCompany(existing, entry)) return;
   map[id] = normalizeBroker(id, entry, type, listedOnly);
 }
 
-export async function loadBrokers() {
-  const [brokersResp, moreResp, typesResp] = await Promise.all([
-    fetch(BROKERS_URL), fetch(MORE_URL), fetch(TYPES_URL),
+const loader = (base, fetchImpl) => (name) => {
+  const url = (base || '') + name;
+  const f = fetchImpl || (typeof fetch === 'function' ? fetch : null);
+  if (!f) throw new Error('No fetch available to load ' + url);
+  return f(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status + ' loading ' + url); return r.json(); });
+};
+
+// Load and merge the registry. `options.loadJson(name)` may be injected by
+// tests to avoid network access; `options.base` prefixes the default URLs.
+export async function loadBrokers(options = {}) {
+  const loadJson = options.loadJson || loader(options.base || '', options.fetchImpl);
+  const [brokersJson, moreJson, typesJson] = await Promise.all([
+    loadJson('data/brokers.json'), loadJson('data/more_brokers.json'), loadJson('data/broker_types.json'),
   ]);
-  if (!brokersResp.ok || !moreResp.ok || !typesResp.ok) {
-    throw new Error('Could not load the broker registry data.');
-  }
-  const brokersJson = await brokersResp.json();
-  const moreJson = await moreResp.json();
-  const typesJson = await typesResp.json();
   const typesMap = typesJson.types || {};
-  const listingMap = typesJson.listing || {};
-
   const map = {};
-  const sourceOrder = ['ca','or','tx','more'];
 
-  // Official registry entries (keyed object)
   for (const [id, entry] of Object.entries(brokersJson.brokers || {})) {
-    const prefix = id.split('-')[0];
     const type = typesMap[id] || (id.startsWith('app-') ? 'platform' : (id.startsWith('tel-') ? 'phone-company' : 'unsorted'));
     mergeOne(map, id, entry, type, undefined);
   }
-
-  // Reported / reviewed brokers (list)
   for (const entry of moreJson.brokers || []) {
-    const nameKeyValue = nameKey(entry.name);
-    const id = 'more-' + nameKeyValue;
+    const id = 'more-' + nameKey(entry.name);
     const type = typesMap[id] || 'unsorted';
     const only = entry.only && entry.only.length ? [...entry.only] : undefined;
     mergeOne(map, id, entry, type, only);
   }
 
-  // Array form stable sort: registry sources first, then reported, then name.
-  const order = {...sourceOrder.reduce((o,k,i)=>{o[k]=i;return o;}, {})};
-  return Object.values(map).sort((a,b) => {
-    const pa = order[a.id.split('-')[0]] !== undefined ? order[a.id.split('-')[0]] : 99;
-    const pb = order[b.id.split('-')[0]] !== undefined ? order[b.id.split('-')[0]] : 99;
-    if (pa !== pb) return pa - pb;
-    if (a.source !== b.source) return a.source < b.source ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
+  const sourceOrder = { ca: 0, or: 1, tx: 2, more: 3 };
+  const rank = (id) => (sourceOrder[id.split('-')[0]] !== undefined ? sourceOrder[id.split('-')[0]] : 99);
+  return Object.values(map).sort((a, b) => rank(a.id) - rank(b.id) || a.source.localeCompare(b.source) || a.name.localeCompare(b.name));
 }
 
 // Filter a broker list by the UI controls.
-export function filterBrokers(brokers, {query, type, place, method, includeBusiness, onlyRegistered, skipIds}) {
+export function filterBrokers(brokers, { query = '', type = '', place = '', method = '', includeBusiness = false, onlyRegistered = false, skipIds = [] } = {}) {
   const skip = new Set(skipIds || []);
+  const q = String(query || '').toLowerCase();
   return brokers.filter(b => {
     if (skip.has(b.id)) return false;
-    if (query) {
-      const q = query.toLowerCase();
-      if (!b.name.toLowerCase().includes(q) && !b.id.toLowerCase().includes(q) && !b.source.toLowerCase().includes(q)) return false;
-    }
+    if (q && !b.name.toLowerCase().includes(q) && !b.id.toLowerCase().includes(q) && !b.source.toLowerCase().includes(q)) return false;
     if (type && b.category !== type) return false;
     if (place) {
       const only = b.only || [];
-      if (!only.includes(place) && !only.includes('us_other') && !only.includes('eu')) return false;
+      if (only.length && !only.includes(place)) return false;
     }
     if (method && !b.optout_methods.includes(method)) return false;
     if (!includeBusiness && b.business) return false;
-    if (onlyRegistered && !b.id.startsWith('ca-') && !b.id.startsWith('or-') && !b.id.startsWith('tx-')) return false;
+    if (onlyRegistered && !/^(ca|or|tx)-/.test(b.id)) return false;
     return true;
   });
 }

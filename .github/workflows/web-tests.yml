@@ -1,14 +1,18 @@
 name: Web app tests
 
-# Runs the client-side unit tests (letter generation, localStorage state
-# serialization, reply classification) under Node on every push and pull request.
-# These tests exercise the same data and letter templates the Python CLI uses.
+# Runs the client-side tests for the static web app in docs/:
+#   1. Node unit tests: letter generation compared against golden output from the
+#      Python letter engine, localStorage state serialization, reply
+#      classification, and broker registry loading/filtering.
+#   2. A jsdom end-to-end smoke test that drives the actual page and app.js.
+#   3. The upstream Python test suite, to make sure the web app's data files
+#      never trip the repository leak check.
 
 on:
   push:
     branches: [main]
   pull_request:
-    paths: ['docs/**', '.github/workflows/web-tests.yml']
+    paths: ['docs/**', 'tools/**', '.github/workflows/web-tests.yml']
 
 permissions:
   contents: read
@@ -19,15 +23,21 @@ concurrency:
 
 jobs:
   test:
-    name: Node unit tests
+    name: Node unit + DOM tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@1f69543b7890968b2ee2816c3601e2910927045c  # v4.1.0
+      - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Run client-side unit tests
+      - name: Unit tests (golden letters, state, classification, brokers)
         run: node docs/test/app.test.js
+      - name: Install jsdom for the DOM smoke test
+        run: npm install --prefix "$RUNNER_TEMP/jsdom" jsdom@24 --no-audit --no-fund
+      - name: End-to-end DOM smoke test
+        env:
+          NODE_PATH: ${{ runner.temp }}/jsdom/node_modules
+        run: node tools/smoke_dom.mjs

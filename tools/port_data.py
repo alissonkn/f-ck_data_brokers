@@ -47,21 +47,45 @@ optouts_js.append('// Ported from src/fuck_data_brokers/optouts.py — do not ed
 optouts_js.append(js_var('REQUESTS', optouts.REQUESTS))
 optouts_js.append(js_var('PROFILE', optouts.PROFILE))
 optouts_js.append(js_var('TAIWAN_PROFILE', optouts.TAIWAN_PROFILE))
+optouts_js.append(js_var('REPLIES', optouts.REPLIES))
+optouts_js.append(js_var('CLOSING', optouts.CLOSING))
+optouts_js.append(js_var('TAIWAN', optouts.TAIWAN))
+optouts_js.append(js_var('TAIWAN_REPLIES', optouts.TAIWAN_REPLIES))
 optouts_js.append(js_var('SPECIFIC', optouts.SPECIFIC))
 optouts_js.append(
-    "export function filled(template, lookup) {\n"
-    "  return String(template).replace(/\\[[^\\]]*\\]/g, lookup);\n"
-    "}\n"
-)
-optouts_js.append(
-    "export function template(code, kind) {\n"
-    "  const group = REQUESTS[code];\n"
-    "  if (!group) return null;\n"
-    "  const language = Object.keys(group)[0];\n"
-    "  const pair = group[language];\n"
-    "  const subject = pair[0];\n"
-    "  const body = kind === 'removal' && pair.length > 1 ? pair[1] : pair[0];\n"
-    "  return [subject, body];\n"
+    "export function filled(body, value) {\n"
+    "  const start = body.indexOf('[');\n"
+    "  if (start < 0) throw new Error('Expected one template field.');\n"
+    "  const end = body.indexOf(']', start);\n"
+    "  if (end < 0 || body.indexOf('[', start + 1) !== -1) throw new Error('Expected one template field.');\n"
+    "  return body.slice(0, start) + value + body.slice(end + 1);\n"
+    "}\n\n"
+    "// Port of optouts.template(region, language=None, kind='marketing').\n"
+    "export function template(region, language, kind) {\n"
+    "  if (kind === undefined) kind = 'marketing';\n"
+    "  const languages = REQUESTS[region];\n"
+    "  if (!languages) throw new Error('Unknown region ' + region);\n"
+    "  if (!language) language = Object.keys(languages)[0];\n"
+    "  if (!(language in languages)) throw new Error('Languages for ' + region + ': ' + Object.keys(languages).join(', '));\n"
+    "  const taiwaneseChinese = region === 'tw' && language === 'zh-Hant';\n"
+    "  if (kind in REPLIES) return taiwaneseChinese ? TAIWAN_REPLIES[kind] : REPLIES[kind][language];\n"
+    "  if (kind in SPECIFIC && region === 'cn') return SPECIFIC[kind][language];\n"
+    "  if (kind === 'profile') {\n"
+    "    let subject, body;\n"
+    "    if (taiwaneseChinese) { subject = TAIWAN_PROFILE[0]; body = TAIWAN_PROFILE[1]; }\n"
+    "    else { subject = PROFILE[language][0]; body = PROFILE[language][1]; }\n"
+    "    if (region === 'cn' && language === 'en') {\n"
+    "      body = 'Under Article 27, I expressly refuse further use of my publicly available information for business directories or sales leads. ' + body;\n"
+    "    }\n"
+    "    return [subject, languages[language][0] + '\\n\\n' + body];\n"
+    "  }\n"
+    "  if (kind !== 'marketing' && kind !== 'removal') {\n"
+    "    throw new Error('Choose marketing, removal, profile, followup or verify. Only cn also offers listing and device.');\n"
+    "  }\n"
+    "  const pair = languages[language];\n"
+    "  const taiwan = taiwaneseChinese ? TAIWAN : CLOSING[language];\n"
+    "  if (kind === 'marketing') return [taiwan[0], pair[0] + '\\n\\n' + taiwan[2]];\n"
+    "  return [taiwan[1], [pair[0], pair[1], taiwan[2]].join('\\n\\n')];\n"
     "}\n"
 )
 (DOCS_DATA / 'optouts.js').write_text(''.join(optouts_js), encoding='utf-8')

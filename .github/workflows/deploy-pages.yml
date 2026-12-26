@@ -1,18 +1,19 @@
 name: Deploy static web app to GitHub Pages
 
-# Deploys the 100% client-side web app (docs/) to GitHub Pages, and keeps the
-# bundled broker registry in sync on the same cadence as the upstream repo.
+# Builds and deploys the 100% client-side web app (docs/) to GitHub Pages.
 #
-# - On every push to main: run the Python test suite, then build & deploy docs/.
-# - Hourly: refresh the broker list (same as .github/workflows/update-brokers.yml),
-#   run tests, and if the list changed, rebuild & redeploy.
+# - On every push to main (including the hourly broker-list commits from
+#   update-brokers.yml): run tests, sync the latest broker registry and law
+#   data into docs/, and deploy.
+# - Hourly schedule: re-syncs data from the repository sources and redeploys,
+#   so the site never drifts from src/fuck_data_brokers/data.
 # - Manual: workflow_dispatch.
 
 on:
   push:
     branches: [main]
   schedule:
-    - cron: '23 * * * *'   # hourly, offset from the upstream update-brokers run
+    - cron: '37 * * * *'   # hourly, after the upstream update-brokers run (minute 23)
   workflow_dispatch:
 
 permissions:
@@ -36,11 +37,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.12'
-      - name: Run upstream test suite
+      - name: Run upstream test suite (includes the repository leak check)
         run: python -m unittest
 
   build:
-    name: Build Pages artifact
+    name: Build web app and sync broker data
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -48,9 +49,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify the broker data files are present
+      - uses: actions/setup-python@6d4df22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Sync the latest broker registry and law data into docs/
         run: |
-          test -f docs/data/brokers.json && test -f docs/data/more_brokers.json
+          set -euo pipefail
+          python3 tools/port_data.py
+          cp src/fuck_data_brokers/data/brokers.json docs/data/brokers.json
+          cp src/fuck_data_brokers/data/more_brokers.json docs/data/more_brokers.json
+          cp src/fuck_data_brokers/data/platforms.json docs/data/platforms.json
+          cp src/fuck_data_brokers/data/telecom.json docs/data/telecom.json
+      - name: Unit tests against the synced data
+        run: node docs/test/app.test.js
+      - name: Verify the web app assets are present
+        run: |
+          test -f docs/index.html && test -f docs/js/app.js && test -f docs/style.css
+          test -s docs/data/brokers.json && test -s docs/data/more_brokers.json
+          test -s docs/data/laws.js && test -s docs/data/optouts.js
       - name: Upload docs/ as the Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:

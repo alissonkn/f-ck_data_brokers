@@ -10,7 +10,9 @@ import { REQUESTS, PROFILE, TAIWAN_PROFILE, filled, template as optoutsTemplate 
 const REGIONAL_PLACES = { china: 'cn', hong_kong: 'hk', macao: 'mo', taiwan: 'tw' };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const today = () => new Date().toISOString().slice(0, 10);
+// Tests may pin the date with globalThis.__FDB_TODAY__ = 'YYYY-MM-DD'.
+const today = () => globalThis.__FDB_TODAY__ || new Date().toISOString().slice(0, 10);
+const addDays = (isoDay, days) => new Date(new Date(isoDay + 'T00:00:00Z').getTime() + days * DAY_MS).toISOString().slice(0, 10);
 const daysBetween = (earlierIso, laterIso) => {
   if (!earlierIso) return 1;
   const a = new Date(earlierIso + 'T00:00:00Z').getTime();
@@ -21,18 +23,21 @@ const daysBetween = (earlierIso, laterIso) => {
 // --- profile helpers (port of person.py / templates.details) ------------------------
 
 function where(p) {
-  return ['city', 'region', 'country'].filter(k => p && p[k]).join(', ');
+  return ['city', 'region', 'country']
+    .filter(k => p && p[k])
+    .map(k => p[k])
+    .join(', ');
 }
 
+function ownEmails(p) {
+  return [p.email || '', ...(p.email2 ? String(p.email2).split(',').map(a => a.trim()) : [])].filter(Boolean);
+}
+
+// Port of person.lookup_emails: the addresses a broker is given to find you by.
+// A mailbox used only for privacy requests is never one of them.
 function lookupEmails(p) {
-  const emails = [p.email || ''];
-  if (p.email2) {
-    for (const address of String(p.email2).split(',')) {
-      const trimmed = address.trim();
-      if (trimmed) emails.push(trimmed);
-    }
-  }
-  return emails.filter(Boolean);
+  const list = (p.reply_only && p.email2) ? String(p.email2).split(',').map(a => a.trim()) : ownEmails(p);
+  return list.filter(Boolean);
 }
 
 function details(p) {
@@ -191,7 +196,7 @@ function regionalBody(profile, law, ref, broker) {
 
 function localReply(profile, request, kind) {
   const code = REGIONAL_PLACES[profile.place];
-  const [_, body] = optoutsTemplate(code, kind);
+  const [, body] = optoutsTemplate(code, null, kind);
   return filled(body, today() + ' (' + request.ref + ')');
 }
 
@@ -216,11 +221,12 @@ export function firstLetter(profile, broker, law, ref, everything) {
         body: regionalBody(profile, law, ref, broker) };
     }
     const kind = broker.category === 'marketing' ? 'marketing' : 'profile';
-    const title = optoutsTemplate(REGIONAL_PLACES[place], kind)[0];
+    const title = optoutsTemplate(REGIONAL_PLACES[place], null, kind)[0];
     return { subject: title + ' / Privacy Request [' + ref + ']',
       body: regionalBody(profile, law, ref, broker) };
   }
-  const subject = ((broker.request_subject || LAW_NAME[law] || 'Deletion request') + ' from ' + profile.name) + ' [' + ref + ']';
+  const base = broker.request_subject || ((LAW_NAME[law] || 'Deletion request') + ' from ' + profile.name);
+  const subject = base + ' [' + ref + ']';
   let middle;
   if (everything === 'tel') middle = telKeep(broker);
   else if (everything === null || everything === undefined) middle = BROKER_ASK;
@@ -341,7 +347,7 @@ export function finalNotice(profile, broker, law, request) {
   if (!regulator) {
     throw new Error('No complaint route for ' + law + '.');
   }
-  const deadline = new Date(Date.now() + NOTICE_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const deadline = addDays(today(), NOTICE_DAYS);
   return {
     subject: 'Re: ' + request.subject,
     body: [

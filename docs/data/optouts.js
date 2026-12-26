@@ -85,6 +85,81 @@ export const TAIWAN_PROFILE = [
   "請移除我的職業檔案並停止提供我的工作聯絡資料",
   "請以 [貴單位已有的職業檔案連結或工作電子郵件地址] 查找本人的紀錄。請移除本人的公開職業檔案，並從客戶可查詢的聯絡人搜尋結果、潛在客戶名單、匯出資料及 API 查詢結果中移除本人的資料，停止販售或補充本人的聯絡資料，並只保留避免再次收錄所需的最少拒收紀錄。請保留本人的帳號，勿更動雇主或同名者的資料。請分別確認公開網頁及客戶可用資料庫的辦理結果。"
 ];
+export const REPLIES = {
+  "followup": {
+    "zh-Hans": [
+      "请确认个人信息请求的处理进度",
+      "我曾于 [日期或工单号] 提出个人信息请求。请告知是否收到，哪些事项已处理、哪些尚待处理，以及预计何时完成。如不能满足某项请求，请说明对应的原因和复核途径。如已停止营销，请另行说明是否删除了相关资料。"
+    ],
+    "zh-Hant": [
+      "查詢個人資料要求的處理進度",
+      "我早前提出了個人資料要求，相關日期或編號為 [日期或編號]。請確認是否收到，並分別說明已處理及尚待處理的事項和預計完成日期。如未能辦理，請說明理由及覆核途徑。如已停止推廣，請另行確認有否刪除相關資料。"
+    ],
+    "en": [
+      "Please confirm the status of my privacy request",
+      "I am following up on my request [date or reference]. Please confirm receipt, what you have completed, what remains open and when you expect to finish. For any part you cannot fulfil, please explain why and how I can ask for review. If marketing has stopped, please confirm separately whether you deleted any data."
+    ],
+    "pt": [
+      "Pedido de informação sobre o estado do meu pedido",
+      "Relativamente ao meu pedido [data ou referência], agradeço que confirmem a sua recepção e indiquem as medidas já tomadas, as que faltam e a data prevista para a conclusão. Se não puderem atender a alguma parte do pedido, indiquem os motivos e a forma de solicitar a reapreciação. Se já cessaram os contactos comerciais, esclareçam separadamente se apagaram algum dado."
+    ]
+  },
+  "verify": {
+    "zh-Hans": [
+      "请提供其他身份核验方式",
+      "关于 [日期或工单号] 的请求，能否通过原账号、已验证的联系方式或贵方已有的记录核验？我不希望通过普通邮件发送身份证件副本。如确需补充资料，请说明所需的最少信息、用途、保存期限和安全提交方式。请先处理无需进一步核验即可办理的部分。"
+    ],
+    "zh-Hant": [
+      "請提供其他身分核實方式",
+      "就 [日期或編號] 的要求，可否透過原有帳戶、已核實的聯絡方式或現有紀錄確認我的身分？我不希望以一般電郵傳送身分證明文件副本。如確需補充資料，請說明所需的最少資料、用途、保存期限及安全提交方式。請先處理無須進一步核實即可辦理的部分。"
+    ],
+    "en": [
+      "Alternative way to verify my request",
+      "For my request [date or reference], can you use my signed-in account, an existing verified contact channel or records you already hold? I prefer not to email a copy of an identity document. If more is essential, please explain the minimum required, why you need it, how long you will keep it and how to submit it securely. Please act on any part that needs no further verification."
+    ],
+    "pt": [
+      "Alternativa para confirmar a minha identidade",
+      "Quanto ao pedido [data ou referência], podem confirmar a minha identidade através da minha conta, de um contacto já verificado ou dos registos existentes? Prefiro não enviar uma cópia do meu documento de identificação por correio electrónico. Se forem indispensáveis outros dados, indiquem o mínimo necessário, a finalidade, o prazo de conservação e um meio seguro de envio. Peço que tratem desde já da parte que dispense nova verificação."
+    ]
+  }
+};
+export const CLOSING = {
+  "zh-Hans": [
+    "请停止营销",
+    "请停止营销并移除相关个人信息",
+    "请仅用 [对方已有的一项联系方式或记录编号] 核对与我有关的记录，避免影响同名者。请保留我的账号和正常服务。请回复确认处理结果，如未找到匹配记录，也请告知。"
+  ],
+  "zh-Hant": [
+    "請停止直接促銷",
+    "請停止直接促銷並移除相關個人資料",
+    "請僅以 [貴機構已有的一項聯絡資料或紀錄編號] 核對我的資料，避免影響同名人士。請保留我的帳戶及正常服務，並回覆確認處理結果。如沒有相符紀錄，亦請告知。"
+  ],
+  "en": [
+    "Stop direct marketing",
+    "Stop direct marketing and remove my data where applicable",
+    "Please use [one contact detail or record reference you already hold] only to find my records. Take care to exclude anyone with the same name. Keep my account and normal service active. Please confirm what you did or let me know if you found no match."
+  ],
+  "pt": [
+    "Oposição ao marketing directo",
+    "Oposição ao marketing directo e pedido de apagamento, quando aplicável",
+    "Utilizem [um contacto ou número de referência que já tenham] apenas para localizar os meus dados. Excluam os dados de outras pessoas com o mesmo nome. Mantenham a minha conta e os serviços contratados activos. Agradeço que confirmem as medidas tomadas ou informem se não encontraram nenhum registo meu."
+  ]
+};
+export const TAIWAN = [
+  "請停止行銷",
+  "請停止行銷並刪除相關個人資料",
+  "請僅以 [貴單位已有的一項聯絡資料或案件編號] 核對本人的資料，避免影響同名者。請保留本人的帳號及正常服務，並回覆辦理結果。如查無相符資料，也請告知。"
+];
+export const TAIWAN_REPLIES = {
+  "followup": [
+    "查詢個人資料申請的辦理進度",
+    "本人先前已提出個人資料申請，相關日期或案件編號為 [日期或案件編號]。請確認是否收到，並說明已辦理及待辦事項和預計完成日期。如未能辦理，請說明理由及複查方式。如已停止行銷，請另外說明是否已刪除相關資料。"
+  ],
+  "verify": [
+    "請提供其他身分驗證方式",
+    "有關 [日期或案件編號] 的申請，能否透過原有帳號、已驗證的聯絡方式或既有紀錄核對本人的身分？本人不希望以一般電子郵件寄送身分證件影本。如確需補件，請說明最少需要哪些資料、用途、保存期限及安全的提交方式。請先辦理無須進一步驗證的部分。"
+  ]
+};
 export const SPECIFIC = {
   "listing": {
     "zh-Hans": [
@@ -107,15 +182,38 @@ export const SPECIFIC = {
     ]
   }
 };
-export function filled(template, lookup) {
-  return String(template).replace(/\[[^\]]*\]/g, lookup);
+export function filled(body, value) {
+  const start = body.indexOf('[');
+  if (start < 0) throw new Error('Expected one template field.');
+  const end = body.indexOf(']', start);
+  if (end < 0 || body.indexOf('[', start + 1) !== -1) throw new Error('Expected one template field.');
+  return body.slice(0, start) + value + body.slice(end + 1);
 }
-export function template(code, kind) {
-  const group = REQUESTS[code];
-  if (!group) return null;
-  const language = Object.keys(group)[0];
-  const pair = group[language];
-  const subject = pair[0];
-  const body = kind === 'removal' && pair.length > 1 ? pair[1] : pair[0];
-  return [subject, body];
+
+// Port of optouts.template(region, language=None, kind='marketing').
+export function template(region, language, kind) {
+  if (kind === undefined) kind = 'marketing';
+  const languages = REQUESTS[region];
+  if (!languages) throw new Error('Unknown region ' + region);
+  if (!language) language = Object.keys(languages)[0];
+  if (!(language in languages)) throw new Error('Languages for ' + region + ': ' + Object.keys(languages).join(', '));
+  const taiwaneseChinese = region === 'tw' && language === 'zh-Hant';
+  if (kind in REPLIES) return taiwaneseChinese ? TAIWAN_REPLIES[kind] : REPLIES[kind][language];
+  if (kind in SPECIFIC && region === 'cn') return SPECIFIC[kind][language];
+  if (kind === 'profile') {
+    let subject, body;
+    if (taiwaneseChinese) { subject = TAIWAN_PROFILE[0]; body = TAIWAN_PROFILE[1]; }
+    else { subject = PROFILE[language][0]; body = PROFILE[language][1]; }
+    if (region === 'cn' && language === 'en') {
+      body = 'Under Article 27, I expressly refuse further use of my publicly available information for business directories or sales leads. ' + body;
+    }
+    return [subject, languages[language][0] + '\n\n' + body];
+  }
+  if (kind !== 'marketing' && kind !== 'removal') {
+    throw new Error('Choose marketing, removal, profile, followup or verify. Only cn also offers listing and device.');
+  }
+  const pair = languages[language];
+  const taiwan = taiwaneseChinese ? TAIWAN : CLOSING[language];
+  if (kind === 'marketing') return [taiwan[0], pair[0] + '\n\n' + taiwan[2]];
+  return [taiwan[1], [pair[0], pair[1], taiwan[2]].join('\n\n')];
 }

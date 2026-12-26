@@ -10,7 +10,9 @@ const EMPTY = () => ({
   brokers: {},
   requests: {},
   skip: [],
+  selection: [],
   mail: [],
+  avoid_apps: false,
   gmailClientId: '',
   gmailToken: null,
   createdAt: new Date().toISOString(),
@@ -113,12 +115,14 @@ export function unsentMail(state) {
   const items = [];
   for (const ref of Object.keys(state.requests || {})) {
     const r = state.requests[ref];
-    if (r.state === 'draft' && r.via !== 'form') {
-      items.push({ ref, label: 'request', subject: r.subject, body: r.body, broker: r.broker, name: r.brokerName });
+    if (r.state === 'draft' && !r.sent_at && !r.left_out) {
+      items.push({ ref, label: 'request', subject: r.subject, body: r.body,
+        broker: r.broker, name: r.brokerName, via: r.via || 'email' });
     }
   }
   for (const m of state.mail || []) {
-    if (state.requests[m.ref]) items.push({ ...m, broker: state.requests[m.ref].broker, name: state.requests[m.ref].brokerName });
+    const r = state.requests[m.ref];
+    if (r && !r.left_out) items.push({ ...m, broker: r.broker, name: r.brokerName, via: r.via || 'email' });
   }
   return items;
 }

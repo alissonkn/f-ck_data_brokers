@@ -7,7 +7,7 @@
 </head>
 <body>
 <header class="topbar">
-  <div class>🛡️ <b>f-ck data brokers</b></div>
+  <div>🛡️ <b>f-ck data brokers</b></div>
   <span class="status" id="status">Loading&hellip;</span>
 </header>
 
@@ -103,6 +103,18 @@
           <div id="gmail-scan-result" class="muted" style="margin-top:8px"></div>
         </div>
         <div class="hint">Setup: create a project at console.cloud.google.com &rarr; OAuth consent screen &rarr; credentials &rarr; OAuth client ID (Web application) &rarr; add authorized redirect URI <code>https://<em>your-pages-url</em>/oauth2callback.html</code>.</div>
+        <details style="margin-top:10px">
+          <summary><b>Step-by-step Google Cloud setup</b></summary>
+          <ol class="hint" style="margin-top:8px;line-height:1.7">
+            <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">console.cloud.google.com</a> and create (or pick) a project.</li>
+            <li>Under <b>APIs &amp; Services &rarr; Enabled APIs</b>, enable the <b>Gmail API</b>.</li>
+            <li>Under <b>OAuth consent screen</b>, choose External, add your own Google account as a test user, and add scopes <code>gmail.send</code> and <code>gmail.readonly</code>.</li>
+            <li>Under <b>Credentials &rarr; Create credentials &rarr; OAuth client ID</b>, choose <b>Web application</b>.</li>
+            <li>Add an <b>Authorized redirect URI</b> equal to this page's address with <code>oauth2callback.html</code> in place of <code>index.html</code>: <code id="gmail-redirect-hint"></code> <button type="button" class="btn smallbtn" id="gmail-copy-redirect">Copy</button></li>
+            <li>Copy the <b>Client ID</b> (ends in <code>.apps.googleusercontent.com</code>), paste it above, and click <b>Save client ID</b>.</li>
+            <li>Click <b>Sign in with Google &amp; authorize</b>. The token stays in this browser's localStorage; <b>Wipe all local data</b> removes it.</li>
+          </ol>
+        </details>
       </div>
     </div>
 
