@@ -9,7 +9,7 @@ import { loadBrokers, filterBrokers, BROKER_TYPES, OPTOUT_METHODS } from './brok
 import { loadState, saveState, setProfile, wipeState, exportBackup, importBackup,
   isSetup, getRequest, addRequest, updateRequest, allRequests, unsentMail, newRef } from './state.js';
 import { firstLetter, answerLetter, finalNotice, ID_WALL } from './letters.js';
-import { PROVIDERS, PROVIDER_IDS, buildAuthUrl, authRedirectUrl, clientKey, tokenKey,
+import { PROVIDERS, PROVIDER_IDS, buildAuthUrl, authRedirectUrl, clientKey, tokenKey, defaultClientId,
   getAuth, activeToken, clearAuth, listenAuth, sendEmail, scanReplies, getReplyText } from './oauth.js';
 
 const ANSWER_KINDS = new Set(['form_broken', 'form_details', 'use_form', 'wants_id', 'wants_details', 'refused']);
@@ -353,6 +353,12 @@ function markRequestSent(r) {
 }
 
 // ---------- send view ----------
+// A visitor's own saved Client ID wins; otherwise the site's built-in one
+// (docs/js/oauth-config.js) is used, which gives one-click sign-in.
+function effectiveClientId(providerId) {
+  return localStorage.getItem(clientKey(providerId)) || defaultClientId(providerId) || '';
+}
+
 function renderSend() {
   const sel = el('oauth-provider');
   if (sel.options.length === 0) {
@@ -360,17 +366,29 @@ function renderSend() {
   }
   sel.value = oauthProvider;
   const cfg = PROVIDERS[oauthProvider];
-  const cid = localStorage.getItem(clientKey(cfg.id)) || '';
-  el('oauth-client-id').value = cid;
+  const ownCid = localStorage.getItem(clientKey(cfg.id)) || '';
+  const siteCid = defaultClientId(cfg.id);
+  const cid = ownCid || siteCid;
+  const usingSite = !ownCid && !!siteCid;
+  el('oauth-client-id').value = ownCid;
   el('oauth-client-id').placeholder = cfg.placeholder;
   el('oauth-client-label').childNodes[0].nodeValue = cfg.label + ' OAuth Client ID ';
   const auth = getAuth(cfg.id);
   const active = activeToken(cfg.id);
-  const signInLabel = `Sign in with ${cfg.id === 'microsoft' ? 'Microsoft' : 'Google'} in a new tab ↗`;
+  const signInLabel = `Sign in with ${cfg.id === 'microsoft' ? 'Microsoft' : 'Google'}`;
   el('oauth-signin').textContent = signInLabel;
   el('oauth-signin').hidden = !cid || !!active;
   el('oauth-disconnect').hidden = !auth;
   el('oauth-tools').hidden = !active;
+  // The Client ID / setup section is expanded only when the visitor must
+  // supply their own. With a built-in site Client ID the page is one-click.
+  el('oauth-advanced').open = !cid;
+  el('oauth-advanced-summary').textContent = usingSite ? 'Use your own OAuth Client ID instead' : 'Use your own OAuth Client ID';
+  el('oauth-advanced-note').textContent = usingSite
+    ? 'This site has a built-in sign-in — just click the sign-in button above. Developers can still paste their own Client ID here to override it.'
+    : (ownCid
+      ? 'Your own Client ID is saved in this browser. It takes priority over any built-in one.'
+      : 'This site has no built-in Client ID yet, so paste your own OAuth Client ID from the provider\'s console (see the setup steps below). Site owners can enable one-click sign-in for everyone by setting it once in docs/js/oauth-config.js.');
   if (active) {
     const when = new Date(active.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const mins = Math.max(1, Math.round((active.expiresAt - Date.now()) / 60000));
@@ -378,9 +396,11 @@ function renderSend() {
   } else if (auth && auth.expired) {
     el('oauth-status').textContent = `Your ${cfg.label} session expired. Click “${signInLabel}” to reconnect.`;
   } else if (cid) {
-    el('oauth-status').textContent = `Client ID saved. Click “${signInLabel}” — sign-in opens in a new tab and hands the token back to this tab automatically.`;
+    el('oauth-status').textContent = usingSite
+      ? `Ready — click “${signInLabel}” to connect your ${cfg.label} account.`
+      : `Client ID saved. Click “${signInLabel}” — sign-in opens in a new tab and hands the token back here.`;
   } else {
-    el('oauth-status').textContent = 'No Client ID saved yet. Paste your OAuth Client ID above (see the setup steps below).';
+    el('oauth-status').textContent = `Paste your OAuth Client ID below, then click “${signInLabel}”.`;
   }
   const redirect = authRedirectUrl();
   el('oauth-redirect-hint').textContent = redirect;
@@ -502,8 +522,12 @@ el('oauth-save').addEventListener('click', () => {
 });
 el('oauth-signin').addEventListener('click', () => {
   const cfg = PROVIDERS[oauthProvider];
-  const cid = localStorage.getItem(clientKey(cfg.id));
-  if (!cid) { alert('Save a Client ID first.'); return; }
+  const cid = effectiveClientId(cfg.id);
+  if (!cid) {
+    el('oauth-advanced').open = true;
+    status('Paste your OAuth Client ID under “Use your own OAuth Client ID” first.', true);
+    return;
+  }
   const url = buildAuthUrl(cfg.id, cid, authRedirectUrl());
   const w = window.open(url, '_blank');
   if (!w) {

@@ -12,6 +12,15 @@ export const AUTH_CHANNEL = 'fdb-auth';
 export const TOKEN_PREFIX = 'fdb_auth_';
 export const CLIENT_PREFIX = 'fdb_client_id_';
 
+import { DEFAULT_CLIENT_IDS } from './oauth-config.js';
+
+// The site's built-in Client ID for a provider ('' when the site owner has not
+// configured one). The app prefers a visitor's own saved Client ID over this.
+export function defaultClientId(providerId) {
+  const ids = (typeof globalThis !== 'undefined' && globalThis.__FDB_DEFAULT_CLIENT_IDS__) || DEFAULT_CLIENT_IDS;
+  return (ids && ids[providerId]) || '';
+}
+
 export const PROVIDERS = {
   google: {
     id: 'google',

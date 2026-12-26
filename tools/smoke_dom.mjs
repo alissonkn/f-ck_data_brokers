@@ -44,6 +44,9 @@ globalThis.alert = window.alert;
 globalThis.prompt = window.prompt;
 globalThis.confirm = window.confirm;
 globalThis.__FDB_TODAY__ = '2026-06-15';
+// Simulate a site owner having configured a built-in Google Client ID
+// (docs/js/oauth-config.js) so visitors get the one-click "Sign in with Google".
+globalThis.__FDB_DEFAULT_CLIENT_IDS__ = { google: 'site-google-id.apps.googleusercontent.com', microsoft: '' };
 // Node 20 has a global BroadcastChannel that would keep the test process alive;
 // the app skips it when undefined. The storage-event path is what we exercise.
 globalThis.BroadcastChannel = undefined;
@@ -296,25 +299,40 @@ assert.equal(visible('ch-gmail'), true);
 const redirect = 'https://example.github.io/f-ck_data_brokers/oauth2callback.html';
 assert.equal($('#oauth-redirect-hint').textContent, redirect, 'redirect URI is relative to the Pages subpath');
 assert.equal($('#oauth-provider').value, 'google', 'Google is the default provider');
-assert.match($('#oauth-status').textContent, /No Client ID saved yet/);
 assert.equal(visible('oauth-tools'), false, 'send/scan tools hidden until connected');
 
+// One-click mode: the site has a built-in Google Client ID, so a visitor only
+// sees a "Sign in with Google" button — no Client ID field or setup steps.
+assert.equal($('#oauth-advanced').open, false, 'Client ID setup stays collapsed when the site has a built-in Client ID');
+assert.match($('#oauth-advanced-summary').textContent, /Use your own OAuth Client ID instead/);
+assert.match($('#oauth-status').textContent, /Ready — click “Sign in with Google”/);
+assert.equal(visible('oauth-signin'), true, 'one-click Sign in button visible');
+assert.equal(visible('oauth-disconnect'), false, 'Disconnect hidden before connecting');
+assert.equal($('#oauth-signin').textContent, 'Sign in with Google');
+click(window.document.getElementById('oauth-signin')); await tick(10);
+assert.equal(opened.length, 1, 'one click opens the Google sign-in tab');
+assert.equal(opened[0].target, '_blank');
+const oneClickUrl = new URL(opened[0].url);
+assert.equal(oneClickUrl.origin + oneClickUrl.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+assert.equal(oneClickUrl.searchParams.get('client_id'), 'site-google-id.apps.googleusercontent.com', 'uses the built-in Client ID');
+assert.equal(oneClickUrl.searchParams.get('redirect_uri'), redirect);
+assert.equal(oneClickUrl.searchParams.get('response_type'), 'token');
+assert.equal(oneClickUrl.searchParams.get('state'), 'google');
+assert.ok(oneClickUrl.searchParams.get('scope').includes('gmail.send') && oneClickUrl.searchParams.get('scope').includes('gmail.readonly'));
+
+// A visitor can still override with their own Client ID under "Advanced".
 $('#oauth-client-id').value = '123-abc.apps.googleusercontent.com';
 click(window.document.getElementById('oauth-save')); await tick(10);
-assert.equal(window.localStorage.getItem('fdb_client_id_google'), '123-abc.apps.googleusercontent.com', 'client ID stored per provider');
+assert.equal(window.localStorage.getItem('fdb_client_id_google'), '123-abc.apps.googleusercontent.com', 'own client ID stored per provider');
 assert.match($('#oauth-status').textContent, /Client ID saved/);
-assert.equal($('#oauth-signin').hidden, false, 'sign-in shown once client ID is saved');
-
+assert.equal($('#oauth-advanced').open, false, 'setup stays collapsed once a Client ID is in use');
 click(window.document.getElementById('oauth-signin')); await tick(10);
-assert.equal(opened.length, 1, 'window.open called');
-assert.equal(opened[0].target, '_blank', 'sign-in opens in a new tab (no popup features)');
-const gAuth = new URL(opened[0].url);
-assert.equal(gAuth.origin + gAuth.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
-assert.equal(gAuth.searchParams.get('client_id'), '123-abc.apps.googleusercontent.com');
+assert.equal(opened.length, 2, 'window.open called again');
+const gAuth = new URL(opened[1].url);
+assert.equal(gAuth.searchParams.get('client_id'), '123-abc.apps.googleusercontent.com', 'own Client ID overrides the built-in one');
 assert.equal(gAuth.searchParams.get('redirect_uri'), redirect);
-assert.equal(gAuth.searchParams.get('response_type'), 'token');
-assert.equal(gAuth.searchParams.get('state'), 'google');
-assert.ok(gAuth.searchParams.get('scope').includes('gmail.send') && gAuth.searchParams.get('scope').includes('gmail.readonly'));
+localStorage.removeItem('fdb_client_id_google'); // back to the built-in Client ID for the rest of the flow
+click(window.document.getElementById('tab-send')); await tick(20);
 
 // Callback tab finishes: token lands in localStorage, storage event reaches this tab.
 simulateCallback('google', 'fake-google-token', 3600);
@@ -355,12 +373,17 @@ assert.equal(state().oauthProvider, 'microsoft', 'provider choice saved');
 assert.equal($('#oauth-client-id').value, '', 'Microsoft has its own client ID');
 assert.match($('#oauth-client-id').placeholder, /xxxx-xxxx/);
 assert.match($('#oauth-steps').textContent, /Microsoft Entra ID/);
+// No built-in Microsoft Client ID here: the setup section opens and asks for one.
+assert.equal($('#oauth-advanced').open, true, 'setup opens when no Client ID is available for this provider');
+assert.match($('#oauth-status').textContent, /Paste your OAuth Client ID below/);
+assert.equal(visible('oauth-signin'), false, 'sign-in hidden until a Client ID is available');
 $('#oauth-client-id').value = 'ms-client-id';
 click(window.document.getElementById('oauth-save')); await tick(10);
 assert.equal(window.localStorage.getItem('fdb_client_id_microsoft'), 'ms-client-id');
+assert.equal($('#oauth-advanced').open, false, 'setup collapses after saving');
 click(window.document.getElementById('oauth-signin')); await tick(10);
-assert.equal(opened.length, 2, 'second sign-in opened in a new tab');
-const mAuth = new URL(opened[1].url);
+assert.equal(opened.length, 3, 'Microsoft sign-in opened in a new tab');
+const mAuth = new URL(opened[2].url);
 assert.equal(mAuth.origin + mAuth.pathname, 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize');
 assert.equal(mAuth.searchParams.get('state'), 'microsoft');
 assert.equal(mAuth.searchParams.get('response_type'), 'token');

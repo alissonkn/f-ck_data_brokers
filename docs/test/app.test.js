@@ -317,6 +317,18 @@ test('oauth: token storage, expiry and disconnect', () => {
   localStorage.clear();
 });
 
+test('oauth: site built-in Client ID lookup (one-click sign-in)', () => {
+  // Shipped config has no default Client ID yet.
+  assert.equal(oauth.defaultClientId('google'), '');
+  assert.equal(oauth.defaultClientId('microsoft'), '');
+  // A site owner can set defaults (or a test can inject them).
+  globalThis.__FDB_DEFAULT_CLIENT_IDS__ = { google: 'site-google-id.apps.googleusercontent.com', microsoft: '' };
+  assert.equal(oauth.defaultClientId('google'), 'site-google-id.apps.googleusercontent.com');
+  assert.equal(oauth.defaultClientId('microsoft'), '');
+  delete globalThis.__FDB_DEFAULT_CLIENT_IDS__;
+  assert.equal(oauth.defaultClientId('google'), '');
+});
+
 test('oauth: sendEmail for Google (base64url raw) and Microsoft (Graph sendMail)', async () => {
   const calls = [];
   const origFetch = globalThis.fetch;
